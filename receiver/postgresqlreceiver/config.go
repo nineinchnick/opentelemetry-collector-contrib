@@ -44,6 +44,8 @@ type TopQueryCollection struct {
 	QueryPlanCacheSize     int           `mapstructure:"query_plan_cache_size"`
 	QueryPlanCacheTTL      time.Duration `mapstructure:"query_plan_cache_ttl"`
 	CollectionInterval     time.Duration `mapstructure:"collection_interval"`
+	// ExplainReadOnly skips plans for writes and row-locking reads without excluding their statistics.
+	ExplainReadOnly bool `mapstructure:"explain_read_only"`
 	// prevent unkeyed literal initialization
 	_ struct{}
 }

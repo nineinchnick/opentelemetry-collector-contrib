@@ -810,6 +810,49 @@ func TestScrapeLogsFromContainer(t *testing.T) {
 		found = true
 	}
 	assert.True(t, found, "Expected to find a log record with the query text from the first time top query")
+
+	// Use a role that can explain all three statements so an empty plan
+	// cannot be the result of missing write privileges.
+	const (
+		write       = "UPDATE test2 SET id = id"
+		lockingRead = "SELECT id FROM test2 FOR UPDATE"
+		read        = "SELECT id FROM test2 ORDER BY id"
+	)
+	for _, query := range []string{write, lockingRead, read} {
+		_, err = db.ExecContext(t.Context(), query)
+		require.NoError(t, err)
+	}
+	for _, readOnly := range []bool{false, true} {
+		t.Run(fmt.Sprintf("explain_read_only=%t", readOnly), func(t *testing.T) {
+			config := cfg
+			config.Username = "root"
+			config.Password = "otel"
+			config.TopQueryCollection = createDefaultConfig().(*Config).TopQueryCollection
+			config.TopQueryCollection.ExplainReadOnly = readOnly
+			settings := receiver.Settings{TelemetrySettings: component.TelemetrySettings{Logger: zap.NewNop()}}
+			scraper, err := newTopQueryScraper(settings, &config, newDefaultClientFactory(&config))
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, scraper.shutdown(t.Context())) })
+
+			logs, err := scraper.scrapeTopQuery(t.Context(), 100, 100, 100, 0)
+			require.NoError(t, err)
+			wantPlan := map[string]bool{
+				write:       !readOnly,
+				lockingRead: !readOnly,
+				read:        true,
+			}
+			for _, record := range logs.ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().All() {
+				attrs := record.Attributes().AsRaw()
+				query := attrs["db.query.text"].(string)
+				if expected, ok := wantPlan[query]; ok {
+					assert.Equal(t, int64(1), attrs["postgresql.calls"], query)
+					assert.Equal(t, expected, attrs["postgresql.query_plan"].(string) != "", query)
+					delete(wantPlan, query)
+				}
+			}
+			assert.Empty(t, wantPlan, "missing top query records")
+		})
+	}
 }
 
 // pgvector image published on Docker Hub (same registry as the postgres image used

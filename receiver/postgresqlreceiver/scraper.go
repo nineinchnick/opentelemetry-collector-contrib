@@ -596,7 +596,8 @@ func (p *postgreSQLScraper) collectTopQuery(ctx context.Context, clientFactory p
 		// Use raw query (with $1, $2 placeholders) for EXPLAIN, not the obfuscated one (with ?)
 		rawQuery, _ := item.Value[dbAttributePrefix+"raw_query"].(string)
 		plan, ok := p.queryPlanCache.Get(planCacheKey)
-		if !ok && explained < maxExplainEachInterval {
+		if !ok && explained < maxExplainEachInterval &&
+			(!p.config.TopQueryCollection.ExplainReadOnly || isReadOnlyQuery(rawQuery)) {
 			dbClient, err := clientFactory.getClient(ctx, database)
 			if err == nil {
 				plan, err = dbClient.explainQuery(ctx, rawQuery, queryID, logger)

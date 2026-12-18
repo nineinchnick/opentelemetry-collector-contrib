@@ -199,7 +199,10 @@ We provide functionality to collect the most executed queries from PostgreSQL. I
 ...
 ```
 
-Along with those attributes, we will also report the query plan we gathered if it is possible. 
+The receiver also attempts to collect execution plans. PostgreSQL checks the statement's
+privileges even though `EXPLAIN` does not execute it. The `pg_monitor` role alone does not grant
+access to application tables. A monitoring user with `SELECT` access can collect plans for
+ordinary reads, but writes and row-locking reads require additional privileges.
 
 By default, top query collection is disabled, also note, to use it, you will need
 to create the extension in the database the receiver connects to (`connect_database`,
@@ -222,6 +225,10 @@ against `pg_stat_statements`.
 - `max_explain_each_interval`: (optional, default=1000). The maximum number of explain query to be sent in each scrape interval. The top query 
 collection would not get the query plan directly. Instead, we need to mimic the query in the database and get the query plan from database 
 separately. This could lead some resources usage and limit this will reduce the impact on your database.
+- `explain_read_only` (optional, default `false`): Set to `true` to skip `EXPLAIN` for writes, including
+  data-modifying CTEs, and row-locking reads such as `SELECT ... FOR UPDATE`. These statements still
+  contribute top query statistics and do not count toward `max_explain_each_interval`. The receiver
+  checks the statement text and cannot determine the effects of functions or the user's privileges.
 - `query_plan_cache_size`: (optional, default=1000). The query plan cache size. Once we got explain for one query, we will store it in the cache.
 This defines the cache's size for query plan.
 - `query_plan_cache_ttl`: (optional, default=1h). How long before the query plan cache got expired. Example values: `1m`, `1h`. 

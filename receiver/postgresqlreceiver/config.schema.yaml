@@ -28,6 +28,10 @@ $defs:
       collection_interval:
         type: string
         format: duration
+      explain_read_only:
+        description: ExplainReadOnly skips plans for writes and row-locking reads
+          without excluding their statistics.
+        type: boolean
       max_explain_each_interval:
         type: integer
         x-customType: int64
